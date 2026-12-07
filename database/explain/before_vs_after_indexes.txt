@@ -1,0 +1,50 @@
+== Q1 WITH index
+-> Limit: 10 row(s)  (cost=122 rows=10) (actual time=0.118..0.12 rows=10 loops=1)
+    -> Filter: (t.`status` = 'todo')  (cost=122 rows=349) (actual time=0.117..0.12 rows=10 loops=1)
+        -> Index lookup on t using idx_tasks_user_status_created (user_id = (@uid), status = 'todo') (reverse)  (cost=122 rows=349) (actual time=0.117..0.118 rows=10 loops=1)
+
+== Q1 WITHOUT composite (only FK-style index on user_id would exist; simulate with IGNORE)
+-> Limit: 10 row(s)  (cost=5072 rows=10) (actual time=19.2..19.2 rows=10 loops=1)
+    -> Sort: t.created_at DESC, t.id DESC, limit input to 10 row(s) per chunk  (cost=5072 rows=50159) (actual time=19.2..19.2 rows=10 loops=1)
+        -> Filter: ((t.`status` = 'todo') and (t.user_id = <cache>((@uid))))  (cost=5072 rows=50159) (actual time=0.0358..19.1 rows=349 loops=1)
+            -> Table scan on t  (cost=5072 rows=50159) (actual time=0.0335..15.2 rows=50008 loops=1)
+
+== Q2 WITH index
+-> Limit: 10 row(s)  (cost=11454 rows=10) (actual time=0.454..0.467 rows=10 loops=1)
+    -> Nested loop inner join  (cost=11454 rows=25079) (actual time=0.453..0.467 rows=10 loops=1)
+        -> Filter: (t.`status` = 'in-progress')  (cost=2677 rows=25079) (actual time=0.439..0.442 rows=10 loops=1)
+            -> Index lookup on t using idx_tasks_status_created (status = 'in-progress') (reverse)  (cost=2677 rows=25079) (actual time=0.368..0.37 rows=10 loops=1)
+        -> Single-row index lookup on u using PRIMARY (id = t.user_id)  (cost=0.25 rows=1) (actual time=0.00224..0.00227 rows=1 loops=10)
+
+== Q2 WITHOUT
+-> Limit: 10 row(s)  (cost=16358 rows=10) (actual time=26.8..26.8 rows=10 loops=1)
+    -> Nested loop inner join  (cost=16358 rows=50159) (actual time=26.8..26.8 rows=10 loops=1)
+        -> Sort: t.created_at DESC, t.id DESC  (cost=5072 rows=50159) (actual time=26.8..26.8 rows=10 loops=1)
+            -> Filter: (t.`status` = 'in-progress')  (cost=5072 rows=50159) (actual time=0.0254..18.9 rows=16482 loops=1)
+                -> Table scan on t  (cost=5072 rows=50159) (actual time=0.0245..14.3 rows=50008 loops=1)
+        -> Single-row index lookup on u using PRIMARY (id = t.user_id)  (cost=0.25 rows=1) (actual time=0.00285..0.00287 rows=1 loops=10)
+
+== Q3 WITH index
+-> Sort: `COUNT(t.id)` DESC, u.`name`  (actual time=83.5..83.5 rows=50 loops=1)
+    -> Table scan on <temporary>  (actual time=83.5..83.5 rows=50 loops=1)
+        -> Aggregate using temporary table  (actual time=83.5..83.5 rows=50 loops=1)
+            -> Nested loop left join  (cost=4956 rows=49175) (actual time=0.296..16.4 rows=50008 loops=1)
+                -> Table scan on u  (cost=5.25 rows=50) (actual time=0.0338..0.102 rows=50 loops=1)
+                -> Covering index lookup on t using idx_tasks_user_status_created (user_id = u.id)  (cost=2.64 rows=984) (actual time=0.0239..0.274 rows=1000 loops=50)
+
+== Q3 WITHOUT
+-> Sort: `COUNT(t.id)` DESC, u.`name`  (actual time=136..136 rows=50 loops=1)
+    -> Table scan on <temporary>  (actual time=136..136 rows=50 loops=1)
+        -> Aggregate using temporary table  (actual time=136..136 rows=50 loops=1)
+            -> Left hash join (t.user_id = u.id)  (cost=250965 rows=2.51e+6) (actual time=34.3..64.8 rows=50008 loops=1)
+                -> Table scan on u  (cost=5.25 rows=50) (actual time=0.00729..0.23 rows=50 loops=1)
+                -> Hash
+                    -> Table scan on t  (cost=102 rows=50159) (actual time=0.0249..8.75 rows=50008 loops=1)
+
+== deep page (offset 900) Q2b
+-> Limit/Offset: 10/900 row(s)  (cost=22628 rows=10) (actual time=39.6..39.6 rows=10 loops=1)
+    -> Nested loop inner join  (cost=22628 rows=50159) (actual time=38.7..39.6 rows=910 loops=1)
+        -> Sort: t.created_at DESC, t.id DESC  (cost=5072 rows=50159) (actual time=38.7..38.7 rows=910 loops=1)
+            -> Table scan on t  (cost=5072 rows=50159) (actual time=0.0361..14.2 rows=50008 loops=1)
+        -> Single-row index lookup on u using PRIMARY (id = t.user_id)  (cost=0.25 rows=1) (actual time=796e-6..816e-6 rows=1 loops=910)
+
