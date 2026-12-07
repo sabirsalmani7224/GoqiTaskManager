@@ -15,7 +15,7 @@ The UI has a sidebar layout with three pages:
 | 3. Database design & query optimization | ✅ Done: schema, queries, `EXPLAIN ANALYZE`, and two tuning changes with measured before/after numbers |
 | 4–7. Docker, Node/Postgres, Cloud, AI | Not attempted |
 
-**Time spent:** _fill in_
+**Time spent:** _4 Hours_
 
 ---
 
