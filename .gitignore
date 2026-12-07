@@ -1,0 +1,18 @@
+# Secrets / local config
+.env
+!.env.example
+
+# Dependencies & builds
+backend/vendor/
+frontend/node_modules/
+frontend/dist/
+
+# Tooling
+.phpunit.cache/
+.phpunit.result.cache
+.DS_Store
+*.log
+.claude/
+
+# The assessment brief itself
+*.pdf
