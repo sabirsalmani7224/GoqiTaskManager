@@ -1,11 +1,35 @@
-# Task Manager — PHP / MySQL / React
+# Task Manager — PHP / MySQL / React, with AI Chat
 
 A full-stack task manager with a PHP REST API, a MySQL database and a React front end.
-It has JWT authentication and role-based access control (admin / user).
+It has JWT authentication, role-based access control (admin / user) and an **AI Chat** powered by Google Gemini.
 
-The UI has a sidebar layout with three pages:
+## ✨ Highlight: AI Chat
+
+Describe what needs to happen in plain English. The AI turns it into ready-to-create tasks.
+
+> **You:** "We launch the new landing page next Friday. Bob does the design, Alice writes the copy, and someone needs to set up analytics by tomorrow."
+>
+> **AI Chat:** proposes 3 tasks, each with a title, a short description, a priority, a real due date (Friday's date, not the word "Friday") and an assignee: Bob, Alice, and you for analytics.
+
+- **Splits requirements into tasks.** Each task gets a verb-first title, a short description, a priority (high / medium / low) and a due date. Relative dates like "tomorrow", "next Friday" or "end of month" become real dates.
+- **Assigns them to people.**
+  - Admins: the AI picks the right teammate when you name someone ("Bob does the design"), and you can change the assignee before creating.
+  - Regular users: tasks are always assigned to themselves.
+- **You stay in control.** Nothing is created until you review the list: untick tasks, change priorities or assignees, then click **Create**.
+- **It remembers the conversation.** Follow-ups like *"also add a QA pass the day before"* work, and tasks you already created aren't suggested twice.
+- **It's safe by design.**
+  - The Gemini key stays on the server.
+  - The AI's answer must match a JSON schema, and is then re-checked by the same validator as the rest of the API.
+  - Tasks are created through the normal `POST /api/tasks`, so permissions and the audit log still apply.
+
+Open it from **AI Chat** in the sidebar. Setup is one line in `backend/.env` (see [Running it locally](#running-it-locally)).
+
+## Other pages
+
+The UI has a sidebar layout:
 - **Home:** a dashboard with open / due today / late / done-this-week counts, a Focus list and a 7-day view.
 - **Tasks:** status tabs with counts, search, and an owner filter for admins.
+- **AI Chat:** described above.
 - **Admin console** (admins only): workload per person and an activity log.
 
 | Task | Status |
@@ -13,7 +37,8 @@ The UI has a sidebar layout with three pages:
 | 1. Full-stack CRUD app | ✅ Done |
 | 2. Authentication & authorization | ✅ Done, including bonus **refresh tokens** (rotated, with reuse detection) and **audit logging of admin actions** |
 | 3. Database design & query optimization | ✅ Done: schema, queries, `EXPLAIN ANALYZE`, and two tuning changes with measured before/after numbers |
-| 4–7. Docker, Node/Postgres, Cloud, AI | Not attempted |
+| 4–6. Docker, Node/Postgres, Cloud | Not attempted |
+| 7. AI | ✅ **AI Chat**: Gemini turns plain-English requirements into prioritised, dated, assigned tasks |
 
 **Time spent:** _4 Hours_
 
@@ -24,11 +49,12 @@ The UI has a sidebar layout with three pages:
 - **Backend:** PHP 8.2+ (written on 8.5) with no framework. It uses Composer, PSR-4 autoloading, PSR-12 style,
   PDO with real prepared statements, and `firebase/php-jwt`. Tests use PHPUnit 11 and a curl smoke-test script.
 - **Database:** MySQL 8+ with InnoDB and utf8mb4.
+- **AI:** the Google Gemini API (`gemini-3.5-flash-lite` by default), called from PHP with curl and structured JSON output.
 - **Frontend:** React 19, React Router 7 and Vite. It uses plain CSS, an inline SVG icon set, and no UI library.
 
 ## Running it locally
 
-Prerequisites: PHP ≥ 8.2 with `pdo_mysql`, Composer, MySQL ≥ 8, and Node ≥ 20.
+Prerequisites: PHP ≥ 8.2 with `pdo_mysql` and `curl`, Composer, MySQL ≥ 8, Node ≥ 20, and a free Gemini API key for AI Chat.
 
 ```bash
 # 1. Database: schema plus a least-privilege app user
@@ -38,7 +64,7 @@ mysql -u root -e "CREATE USER 'task_app'@'localhost' IDENTIFIED BY 'choose-a-pas
 
 # 2. Backend
 cd backend
-cp .env.example .env            # set DB_PASS and JWT_SECRET (openssl rand -hex 32)
+cp .env.example .env            # set DB_PASS, JWT_SECRET (openssl rand -hex 32) and GEMINI_API_KEY
 composer install
 php bin/seed.php                # demo users + tasks
 php -S localhost:8000 -t public public/index.php
@@ -48,6 +74,19 @@ cd frontend
 npm install
 npm run dev                     # http://localhost:5173  (proxies /api to :8000)
 ```
+
+### Enabling AI Chat
+
+1. Create a free API key at [Google AI Studio](https://aistudio.google.com/apikey).
+2. Put it in `backend/.env`. `backend/.env.example` has the template:
+   ```ini
+   GEMINI_API_KEY=your-key-here
+   GEMINI_MODEL=gemini-3.5-flash-lite   # optional: any Gemini model that supports generateContent
+   ```
+3. Restart nothing: PHP reads `.env` on every request. Open **AI Chat** in the sidebar.
+
+Without a key, the rest of the app works normally, and AI Chat shows "AI is not configured on the server".
+`backend/.env` is git-ignored, so the key is never committed.
 
 **Demo accounts** (created by `bin/seed.php`, for local use only):
 
@@ -95,6 +134,7 @@ All responses are JSON. Errors have the shape `{"error": {"message": "...", "det
 | PATCH | `/api/tasks/{id}` | Bearer | Partial update, e.g. `{"status":"done"}` |
 | DELETE | `/api/tasks/{id}` | Bearer | 204 |
 | GET | `/api/dashboard?date=YYYY-MM-DD` | Bearer | Home page data for the caller's own tasks: counts, focus list, the next 7 days, recently updated. `date` is the browser's local date. |
+| POST | `/api/ai/plan` | Bearer | AI Chat. Body `{message, history?, date?}`. Gemini turns the requirement into **proposed** tasks (title, description, priority, due date, assignee). Creates nothing; the UI creates the confirmed ones via `POST /api/tasks`. Regular users can only get themselves as assignee. |
 | GET | `/api/admin/users` | Bearer + admin | Feeds the owner picker and filter |
 | GET | `/api/admin/stats` | Bearer + admin | Task counts per user, by status |
 | GET | `/api/admin/audit-logs` | Bearer + admin | The 50 most recent admin actions |
@@ -214,6 +254,14 @@ The API enforces it in `AuthGuard` (401 vs 403) and `TaskController`. The UI onl
   accurate, rather than guessing from `updated_at`.
 - The UI handles loading, empty and error states (with Retry). Each row shows its own busy state while it
   updates. Stale requests are cancelled with `AbortController`.
+
+### AI Chat (Gemini)
+
+- **Propose, then confirm.** `/api/ai/plan` only returns suggestions. The user can untick tasks, change the priority or the assignee (admins), then click Create. That goes through the normal `POST /api/tasks`, so validation, RBAC and the audit log apply unchanged.
+- **The model's output is untrusted.** The response is constrained with a JSON schema, then every task is re-checked with `Validator::task`. Assignees are forced into the allowed set: everyone for admins, only yourself for users.
+- **The key stays server-side.** It's in `GEMINI_API_KEY`, sent as a header (not in the URL), and the browser never calls Google.
+- **Reliability.** Transient 429/5xx responses are retried with backoff; after that the user gets a clear error.
+- **Context.** The last 10 chat turns are sent as context, with already-created tasks marked, so follow-ups like "also add QA the day before" work without duplicating tasks.
 
 ### Database (Task 3)
 

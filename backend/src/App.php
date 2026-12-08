@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Ai\GeminiClient;
 use App\Auth\AuthGuard;
 use App\Auth\JwtService;
 use App\Controllers\AdminController;
+use App\Controllers\AiController;
 use App\Controllers\AuthController;
 use App\Controllers\DashboardController;
 use App\Controllers\TaskController;
@@ -69,6 +71,10 @@ final class App
         $taskController = new TaskController($tasks, $users, $audit);
         $adminController = new AdminController($users, $tasks, $audit);
         $dashboardController = new DashboardController($tasks);
+        $aiController = new AiController(
+            new GeminiClient(Config::get('GEMINI_API_KEY', ''), Config::get('GEMINI_MODEL', 'gemini-3.5-flash-lite')),
+            $users,
+        );
 
         $r = new Router();
 
@@ -92,6 +98,9 @@ final class App
 
         // Home dashboard for the signed-in user.
         $r->add('GET', '/api/dashboard', $dashboardController->show(...), [$auth]);
+
+        // AI Chat: proposes tasks from a free-text requirement (creates nothing).
+        $r->add('POST', '/api/ai/plan', $aiController->plan(...), [$auth]);
 
         // Admin only — authenticate (401) first, then role check (403).
         $r->add('GET', '/api/admin/users', $adminController->users(...), [$auth, $admin]);

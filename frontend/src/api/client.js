@@ -128,6 +128,11 @@ export const dashboardApi = {
   get: (date, signal) => api('/dashboard', { query: { date }, signal }),
 }
 
+export const aiApi = {
+  // Returns proposed tasks only; the page creates the ones the user confirms via taskApi.create.
+  plan: (message, history, date) => api('/ai/plan', { method: 'POST', body: { message, history, date } }),
+}
+
 export const adminApi = {
   users: (signal) => api('/admin/users', { signal }),
   stats: (signal) => api('/admin/stats', { signal }),

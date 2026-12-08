@@ -22,7 +22,12 @@ final class Config
                     continue;
                 }
                 [$key, $value] = array_map('trim', explode('=', $line, 2));
-                self::$values[$key] = trim($value, "\"'");
+                if (preg_match('/^(["\'])(.*)\1/', $value, $m)) {
+                    $value = $m[2];                                   // quoted: keep everything inside
+                } else {
+                    $value = trim(preg_replace('/(^|\s+)#.*$/', '', $value));  // unquoted: drop "# comment"
+                }
+                self::$values[$key] = $value;
             }
         }
     }

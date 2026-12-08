@@ -67,6 +67,7 @@ export default function Layout() {
   const navItems = [
     { to: '/', label: 'Home', icon: 'home', end: true },
     { to: '/tasks', label: 'Tasks', icon: 'tasks' },
+    { to: '/ai', label: 'AI Chat', icon: 'sparkle' },
     // Admin-only navigation is not rendered for regular users.
     ...(isAdmin ? [{ to: '/admin', label: 'Admin', icon: 'shield', badge: 'Admin' }] : []),
   ]
